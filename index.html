@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPW Rate Planner</title>
+<meta name="claude:search" content="A pricing calculator for a law firm that recommends partner and associate hourly rates to maximize profit. Users enter rates, billable hours, capacity and a raise limit, adjust a client-reaction slider, and see recommended rates, a profit curve and a sensitivity table. Dark card layout like a business dashboard or optimization tool.">
+<style>
+  :root{
+    --bg:#0f1216; --card:#171b21; --card2:#1d222a; --line:#2a313b; --text:#e8ecf1; --muted:#9aa4b2;
+    --accent:#2bb3a6; --accent-soft:rgba(43,179,166,.14); --warn:#e0a43a; --bad:#e06a5a; --good:#44c08a;
+    --input:#0f1318;
+  }
+  [data-theme="light"]{
+    --bg:#f5f6f8; --card:#ffffff; --card2:#f8f9fb; --line:#e2e6ec; --text:#141a22; --muted:#5d6876;
+    --accent:#138a7f; --accent-soft:rgba(19,138,127,.10); --warn:#b7791f; --bad:#c2453a; --good:#1f8a5b;
+    --input:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1000px;margin:0 auto;padding:28px 20px 48px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+  h1{font-size:28px;margin:0;letter-spacing:-.02em}
+  .intro{color:var(--muted);margin:0 0 22px;max-width:720px}
+  .hbtns{display:flex;gap:8px}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:9px 14px}
+  button:hover{border-color:var(--accent)}
+  .icon-btn{width:42px;padding:9px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px}
+  .card h2{font-size:17px;margin:0 0 4px}
+  .card .sub{color:var(--muted);font-size:13.5px;margin:0 0 14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:760px){.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr!important}header{flex-wrap:wrap}h1{font-size:24px}.kpi .val{font-size:21px}#chart{overflow-x:auto}#chart svg{min-width:640px}}
+  /* results */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .kpi{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .kpi .lbl{color:var(--muted);font-size:13px}
+  .kpi .val{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+  .kpi .note{font-size:13px;color:var(--muted)}
+  .kpi.hl{border-color:var(--accent);background:var(--accent-soft)}
+  .up{color:var(--good)} .down{color:var(--bad)}
+  .msg{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--accent-soft);border:1px solid var(--line);font-size:14.5px}
+  .msg.warn{background:rgba(224,164,58,.12)}
+  /* inputs */
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row label{font-weight:600;font-size:14.5px}
+  .row .hint{display:block;color:var(--muted);font-weight:400;font-size:12.5px}
+  .field{display:flex;align-items:center;background:var(--input);border:1px solid var(--line);border-radius:9px;padding:0 10px;min-width:130px}
+  .field span{color:var(--muted);font-size:13px}
+  .field input{width:100%;background:transparent;border:none;color:var(--text);font:600 15px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 4px;text-align:right;outline:none}
+  .field:focus-within{border-color:var(--accent)}
+  .lvl-title{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--accent)}
+  .slider-row{padding:6px 0 4px}
+  .slider-top{display:flex;justify-content:space-between;align-items:baseline}
+  .slider-top b{font-size:22px}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:10px 0 2px}
+  .ticks{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+  /* tables */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.03em}
+  tr.cur td{background:var(--accent-soft);font-weight:700}
+  .tbl-wrap{overflow-x:auto}
+  .pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .pill.bind{color:var(--warn);border-color:var(--warn)}
+  /* chart */
+  svg text{fill:var(--muted);font-size:11px}
+  .actions{display:flex;justify-content:flex-end;margin-top:6px}
+  footer{color:var(--muted);font-size:12.5px;margin-top:8px}
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:10}
+  .modal.open{display:flex}
+  .modal .box{background:var(--card);border:1px solid var(--line);border-radius:14px;max-width:680px;width:100%;padding:22px 24px}
+  .modal h3{margin:0 0 10px;font-size:19px}
+  .modal h4{margin:18px 0 6px;font-size:14px;color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
+  .modal .close{float:right}
+  .solver{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .solver b{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>RPW Rate Planner</h1>
+    <div class="hbtns">
+      <button id="howBtn">ⓘ How it works</button>
+      <button class="icon-btn" id="themeBtn" title="Switch light/dark">☀</button>
+    </div>
+  </header>
+  <p class="intro">Enter your current rates, hours and limits. The planner finds the partner and associate hourly rates that earn the most profit, without raising rates more than you are comfortable with or billing more hours than your team can work.</p>
+
+  <!-- RESULTS -->
+  <section class="card">
+    <h2>Recommended rates</h2>
+    <p class="sub">Best rates for the inputs below, compared with today.</p>
+    <div class="kpis">
+      <div class="kpi hl"><div class="lbl">Partner rate</div><div class="val" id="kPr">–</div><div class="note" id="kPrN"></div></div>
+      <div class="kpi hl"><div class="lbl">Associate rate</div><div class="val" id="kAr">–</div><div class="note" id="kArN"></div></div>
+      <div class="kpi"><div class="lbl">Annual profit</div><div class="val" id="kP">–</div><div class="note" id="kPN"></div></div>
+      <div class="kpi"><div class="lbl">Change vs. today</div><div class="val" id="kD">–</div><div class="note" id="kDN"></div></div>
+    </div>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <!-- KEY ASSUMPTIONS -->
+  <section class="card">
+    <h2>Your limits and client reaction</h2>
+    <p class="sub">These two numbers drive the recommendation most. Try different values to see how the best rates change.</p>
+    <div class="grid2">
+      <div class="slider-row">
+        <div class="slider-top"><label for="loss">Work lost if rates rise 10%</label><b id="lossV"></b></div>
+        <span class="hint" style="color:var(--muted);font-size:12.5px">Share of billable hours clients would move elsewhere. Our estimate: 8%.</span>
+        <input type="range" id="loss" min="1" max="20" step="0.5">
+        <div class="ticks"><span>1%</span><span>5%</span><span>10%</span><span>15%</span><span>20%</span></div>
+      </div>
+      <div class="slider-row">
+        <div class="slider-top"><label for="cap">Largest raise you would accept</label><b id="capV"></b></div>
+        <span class="hint" style="color:var(--muted);font-size:12.5px">Relationship limit on any one-year increase. James: 10%.</span>
+        <input type="range" id="cap" min="0" max="30" step="1">
+        <div class="ticks"><span>0%</span><span>10%</span><span>20%</span><span>30%</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHART -->
+  <section class="card">
+    <h2>Profit at each rate change</h2>
+    <p class="sub">Annual profit if both rates change by the same percentage. Raising rates earns more per hour but loses hours; the curve peaks where the two balance.</p>
+    <div id="chart"></div>
+  </section>
+
+  <!-- INPUTS -->
+  <section class="card">
+    <h2>Firm inputs</h2>
+    <p class="sub">Example numbers are ballpark estimates, not the firm's actual figures. Replace them with your own.</p>
+    <div class="grid2">
+      <div>
+        <p class="lvl-title">Partners</p>
+        <div class="row"><label>Current hourly rate</label><div class="field"><span>$</span><input id="pR" inputmode="decimal"></div></div>
+        <div class="row"><label>Billable hours per year<span class="hint">all partners combined</span></label><div class="field"><input id="pH" inputmode="decimal"><span>hrs</span></div></div>
+        <div class="row"><label>DC market rate<span class="hint">comparable boutique firms</span></label><div class="field"><span>$</span><input id="pM" inputmode="decimal"></div></div>
+        <div class="row"><label>Most hours the team can bill<span class="hint">capacity per year</span></label><div class="field"><input id="pK" inputmode="decimal"><span>hrs</span></div></div>
+      </div>
+      <div>
+        <p class="lvl-title">Associates</p>
+        <div class="row"><label>Current hourly rate</label><div class="field"><span>$</span><input id="aR" inputmode="decimal"></div></div>
+        <div class="row"><label>Billable hours per year<span class="hint">all associates combined</span></label><div class="field"><input id="aH" inputmode="decimal"><span>hrs</span></div></div>
+        <div class="row"><label>DC market rate<span class="hint">comparable boutique firms</span></label><div class="field"><span>$</span><input id="aM" inputmode="decimal"></div></div>
+        <div class="row"><label>Most hours the team can bill<span class="hint">capacity per year</span></label><div class="field"><input id="aK" inputmode="decimal"><span>hrs</span></div></div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div class="row"><label>Collection rate<span class="hint">share of billed work actually paid</span></label><div class="field"><input id="col" inputmode="decimal"><span>%</span></div></div>
+      <div class="row"><label>Annual overhead<span class="hint">salaries, lease, software, insurance</span></label><div class="field"><span>$</span><input id="oh" inputmode="decimal"></div></div>
+    </div>
+    <div class="actions"><button id="resetBtn">Reset to example numbers</button></div>
+  </section>
+
+  <!-- DETAIL -->
+  <section class="card">
+    <h2>Today vs. recommended</h2>
+    <p class="sub">What changes for each level, and which limit stops the rate from going higher.</p>
+    <div class="tbl-wrap"><table id="detail"></table></div>
+  </section>
+
+  <!-- SENSITIVITY -->
+  <section class="card">
+    <h2>What if clients react differently?</h2>
+    <p class="sub">The best rates depend on how much work you would lose after a raise. Your current setting is highlighted.</p>
+    <div class="tbl-wrap"><table id="sens"></table></div>
+  </section>
+
+  <footer>Built by Johns Hopkins Carey Business Analytics Group 4 for Ruggeri Parks Weinberg LLP. All example numbers are ballpark estimates for illustration, not the firm's actual figures.</footer>
+</div>
+
+<!-- HOW IT WORKS -->
+<div class="modal" id="modal">
+  <div class="box">
+    <button class="close" id="closeBtn">✕</button>
+    <h3>How the recommendation is calculated</h3>
+    <p>This planner solves the same model as our Excel Solver workbook. For each level (partners and associates), it finds the hourly rate that earns the most profit within your limits.</p>
+    <h4>Solver setup for your current inputs</h4>
+    <div class="solver" id="solverBox"></div>
+    <h4>How clients react to price</h4>
+    <p>We assume hours fall in a straight line as the rate rises. The line passes through today's rate and hours, and through the point where a 10% raise loses the share of work you set above.</p>
+    <p class="solver">Hours = a − b × Rate<br>b = today's hours × work lost ÷ (10% × today's rate)<br>a = today's hours + b × today's rate</p>
+    <h4>Profit</h4>
+    <p class="solver">Revenue per level = Rate × Hours × Collection rate<br>Profit = Partner revenue + Associate revenue − Overhead</p>
+    <p>Because revenue is rate × hours, it rises and then falls as the rate climbs. Without limits, the best rate is a ÷ (2 × b). The planner then applies your largest-raise limit and team capacity, the same constraints Solver uses (GRG Nonlinear).</p>
+    <h4>Limits of the model</h4>
+    <p>Counsel and law clerks are not included. Every client is assumed to react the same way to a raise, and the example numbers are estimates. Use your own figures for real decisions.</p>
+  </div>
+</div>
+
+<script>
+const DEFAULTS = {pR:800,pH:11550,pM:750,pK:14400, aR:500,aH:10375,aM:475,aK:14400, col:93, oh:3100000, loss:8, cap:10};
+const ids = ["pR","pH","pM","pK","aR","aH","aM","aK","col","oh"];
+const $ = id => document.getElementById(id);
+const money = (v,d=0) => (v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct = (v,d=1) => (v>0?"+":v<0?"−":"")+Math.abs(v*100).toFixed(d)+"%";
+const num = v => Math.round(v).toLocaleString("en-US");
+const rateFmt = v => money(v, Math.abs(v-Math.round(v))>0.004 ? 2 : 0);
+
+function readInputs(){
+  const g = id => parseFloat(String($(id).value).replace(/[^0-9.\-]/g,""));
+  return {pR:g("pR"),pH:g("pH"),pM:g("pM"),pK:g("pK"),aR:g("aR"),aH:g("aH"),aM:g("aM"),aK:g("aK"),
+          col:g("col")/100, oh:g("oh"), loss:parseFloat($("loss").value)/100, cap:parseFloat($("cap").value)/100};
+}
+
+// Solve one level: maximize r*(a-b r)*col s.t. r <= R0(1+cap), a-b r <= K, r>=0, hours>=0
+function solveLevel(R0,H0,K,loss,cap,col){
+  const b = H0*loss/(0.1*R0);
+  const a = H0 + b*R0;
+  const hi = R0*(1+cap);
+  let lo = 0;
+  if (b>0) lo = Math.max(0,(a-K)/b); else if (H0>K) return {infeasible:true};
+  if (lo > hi + 1e-9) return {infeasible:true, a,b,lo,hi};
+  const free = b>0 ? a/(2*b) : Infinity;
+  let r = Math.min(Math.max(free,lo),hi);
+  if (b>0) r = Math.min(r, a/b); // hours >= 0
+  const hours = a - b*r;
+  const capBind = Math.abs(r-hi) < 1e-6*Math.max(1,hi);
+  const kBind = b>0 && Math.abs(hours-K) < 1e-6*Math.max(1,K);
+  return {a,b,hi,lo,free,r,hours,rev:r*hours*col,capBind,kBind};
+}
+
+function solveAll(x, lossOverride){
+  const loss = lossOverride ?? x.loss;
+  const p = solveLevel(x.pR,x.pH,x.pK,loss,x.cap,x.col);
+  const a = solveLevel(x.aR,x.aH,x.aK,loss,x.cap,x.col);
+  const today = (x.pR*x.pH + x.aR*x.aH)*x.col - x.oh;
+  if (p.infeasible || a.infeasible) return {p,a,today,infeasible:true};
+  const profit = p.rev + a.rev - x.oh;
+  return {p,a,today,profit,diff:profit-today};
+}
+
+function valid(x){ return Object.entries(x).every(([k,v]) => isFinite(v) && v>=0) && x.pR>0 && x.aR>0 && x.pH>0 && x.aH>0 && x.col>0; }
+
+function render(){
+  $("lossV").textContent = parseFloat($("loss").value).toFixed(1).replace(".0","")+"%";
+  $("capV").textContent = $("cap").value+"%";
+  const x = readInputs();
+  const msg = $("msg");
+  if (!valid(x)) { msg.className="msg warn"; msg.textContent="Please enter positive numbers in every field."; return; }
+  const s = solveAll(x);
+  if (s.infeasible){
+    msg.className="msg warn";
+    msg.textContent="No rate meets every limit: today's work is already above what the team can bill, and your largest raise is not enough to bring hours down. Raise the capacity or allow a larger increase.";
+    ["kPr","kAr","kP","kD"].forEach(i=>$(i).textContent="–");["kPrN","kArN","kPN","kDN"].forEach(i=>$(i).textContent="");
+    $("detail").innerHTML="";$("sens").innerHTML="";$("chart").innerHTML="";$("solverBox").innerHTML="";return;
+  }
+  const {p,a} = s;
+  $("kPr").textContent = rateFmt(p.r); $("kPrN").innerHTML = `<span class="${p.r>=x.pR?'up':'down'}">${pct(p.r/x.pR-1)}</span> vs. ${money(x.pR)} today`;
+  $("kAr").textContent = rateFmt(a.r); $("kArN").innerHTML = `<span class="${a.r>=x.aR?'up':'down'}">${pct(a.r/x.aR-1)}</span> vs. ${money(x.aR)} today`;
+  $("kP").textContent = money(s.profit); $("kPN").textContent = `Today: ${money(s.today)}`;
+  $("kD").innerHTML = Math.abs(s.diff)<0.5 ? '$0' : `<span class="${s.diff>=0?'up':'down'}">${s.diff>=0?'+':'−'}${money(Math.abs(s.diff))}</span>`;
+  $("kDN").textContent = `${pct(s.diff/Math.abs(s.today))} profit · hours ${pct((p.hours+a.hours)/(x.pH+x.aH)-1)}`;
+
+  // message
+  const sameDir = Math.sign(p.r-x.pR)===Math.sign(a.r-x.aR);
+  let t;
+  if (p.capBind && a.capBind && !isFinite(p.free)){
+    t = `With no work lost, every raise adds profit, so your ${(x.cap*100).toFixed(0)}% limit decides the rate.`;
+  } else if (p.capBind && a.capBind){
+    const un = solveAll({...x, cap:10}); // effectively uncapped
+    const freePct = (p.free/x.pR-1);
+    t = freePct > 0.5
+      ? `At this low level of client reaction, the math would push rates far above your ${(x.cap*100).toFixed(0)}% limit, so the limit decides the rate.`
+      : `Your ${(x.cap*100).toFixed(0)}% limit is what holds the rates back. Without it, the best raise would be ${pct(freePct)}, worth ${money(Math.max(0,un.profit-s.profit))} more a year. Staying within your limit keeps ${money(s.diff)} of that gain while protecting client relationships.`;
+  } else if (p.r < x.pR - 0.01 && a.r < x.aR - 0.01){
+    t = `With this much work lost after a raise, the planner suggests lowering rates: the extra hours you keep are worth more than the higher price.`;
+  } else if (Math.abs(p.r-x.pR)<0.01 && Math.abs(a.r-x.aR)<0.01){
+    t = `Keep rates where they are: at this level of client reaction, a raise loses as much in hours as it gains per hour.`;
+  } else {
+    t = `The best raise is ${pct(p.r/x.pR-1)} for partners and ${pct(a.r/x.aR-1)} for associates, below your ${(x.cap*100).toFixed(0)}% limit. Past this point, the hours you lose cost more than the higher rate earns.`;
+  }
+  if (p.kBind || a.kBind) t += ` Team capacity is also a limit: the team cannot bill more hours than you entered.`;
+  msg.className="msg"; msg.textContent = t;
+
+  // detail table
+  const lvlRow = (name,R0,H0,M,K,o) => `
+    <tr><td><b>${name}</b></td><td>${money(R0)}</td><td>${rateFmt(o.r)}</td><td>${num(H0)}</td><td>${num(o.hours)}</td>
+    <td>${money(o.rev)}</td><td>${pct(o.r/M-1)}</td>
+    <td>${o.capBind?'<span class="pill bind">Raise limit</span>':o.kBind?'<span class="pill bind">Capacity</span>':'<span class="pill">None (best rate)</span>'}</td></tr>`;
+  $("detail").innerHTML = `<tr><th>Level</th><th>Rate today</th><th>New rate</th><th>Hours today</th><th>New hours</th><th>Collected revenue</th><th>Above DC market</th><th>Limit reached</th></tr>`
+    + lvlRow("Partners",x.pR,x.pH,x.pM,x.pK,p) + lvlRow("Associates",x.aR,x.aH,x.aM,x.aK,a)
+    + `<tr><td colspan="8" style="text-align:left;color:var(--muted);white-space:normal">Unused capacity: ${num(Math.max(0,x.pK-p.hours))} partner hours and ${num(Math.max(0,x.aK-a.hours))} associate hours.</td></tr>`;
+
+  // sensitivity
+  const levels = [0.04,0.06,0.08,0.10,0.12];
+  if (!levels.some(l=>Math.abs(l-x.loss)<1e-9)) levels.push(x.loss);
+  levels.sort((m,n)=>m-n);
+  let rows = `<tr><th>Work lost after a 10% raise</th><th>Partner rate</th><th>Associate rate</th><th>Annual profit</th><th>Change vs. today</th></tr>`;
+  for (const l of levels){
+    const r = solveAll(x,l);
+    if (r.infeasible) { rows += `<tr><td>${(l*100).toFixed(1).replace('.0','')}%</td><td colspan="4">No feasible rate</td></tr>`; continue; }
+    const cur = Math.abs(l-x.loss)<1e-9;
+    rows += `<tr class="${cur?'cur':''}"><td>${(l*100).toFixed(1).replace('.0','')}%${cur?' (current)':''}</td><td>${rateFmt(r.p.r)} (${pct(r.p.r/x.pR-1)})</td><td>${rateFmt(r.a.r)} (${pct(r.a.r/x.aR-1)})</td><td>${money(r.profit)}</td><td class="${r.diff>=0?'up':'down'}">${Math.abs(r.diff)<0.5?'$0':(r.diff>=0?'+':'−')+money(Math.abs(r.diff))}</td></tr>`;
+  }
+  $("sens").innerHTML = rows;
+
+  drawChart(x,s);
+
+  // solver box
+  $("solverBox").innerHTML = `<b>SET OBJECTIVE (MAX)</b><br>Annual profit = partner revenue + associate revenue − ${money(x.oh)}<br>
+  <b>BY CHANGING</b><br>New partner rate, new associate rate<br>
+  <b>SUBJECT TO</b><br>Partner rate ≤ ${money(x.pR*(1+x.cap),2)} (${money(x.pR)} + ${(x.cap*100).toFixed(0)}%)<br>
+  Associate rate ≤ ${money(x.aR*(1+x.cap),2)} (${money(x.aR)} + ${(x.cap*100).toFixed(0)}%)<br>
+  Partner hours ≤ ${num(x.pK)} · Associate hours ≤ ${num(x.aK)}<br>
+  <b>SOLVING METHOD</b><br>GRG Nonlinear (Excel) · exact formula (this app)<br>
+  <b>RESULT</b><br>Partner ${rateFmt(p.r)} · Associate ${rateFmt(a.r)} · Profit ${money(s.profit)}`;
+}
+
+function drawChart(x,s){
+  const W=900,H=300,L=78,R=20,T=18,B=42;
+  const lo=-0.10, hi=Math.max(0.25, x.cap+0.05);
+  const pts=[];
+  const prof = c => {
+    let tot=-x.oh;
+    for (const [R0,H0] of [[x.pR,x.pH],[x.aR,x.aH]]){
+      const b=H0*x.loss/(0.1*R0), a=H0+b*R0, r=R0*(1+c), h=Math.max(0,a-b*r);
+      tot += r*h*x.col;
+    }
+    return tot;
+  };
+  for (let i=0;i<=120;i++){ const c=lo+(hi-lo)*i/120; pts.push([c,prof(c)]); }
+  const ys=pts.map(p=>p[1]).concat([s.today,s.profit]);
+  let yMin=Math.min(...ys), yMax=Math.max(...ys); const pad=(yMax-yMin)*0.15||1; yMin-=pad; yMax+=pad;
+  const X=c=>L+(c-lo)/(hi-lo)*(W-L-R), Y=v=>T+(1-(v-yMin)/(yMax-yMin))*(H-T-B);
+  const path=pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" ");
+  let g="";
+  // gridlines
+  for (let i=0;i<=4;i++){ const v=yMin+(yMax-yMin)*i/4; g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end">$${(v/1e6).toFixed(2)}M</text>`; }
+  for (let c=Math.ceil(lo*20)/20;c<=hi+1e-9;c+=0.05){ g+=`<text x="${X(c)}" y="${H-B+18}" text-anchor="middle">${c>0?'+':''}${Math.round(c*100)}%</text>`; }
+  g+=`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">Rate change vs. today (both levels)</text>`;
+  // over-limit zone
+  if (x.cap<hi) g+=`<rect x="${X(x.cap)}" y="${T}" width="${W-R-X(x.cap)}" height="${H-T-B}" fill="var(--bad)" opacity=".08"/><text x="${X(x.cap)+6}" y="${H-B-8}" text-anchor="start" style="fill:var(--bad)">Above your ${(x.cap*100).toFixed(0)}% limit</text>`;
+  g+=`<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-dasharray="3 4" opacity=".6"/>`;
+  g+=`<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>`;
+  // today & recommended points
+  g+=`<circle cx="${X(0)}" cy="${Y(s.today)}" r="5" fill="var(--muted)"/><text x="${X(0)+8}" y="${Y(s.today)+16}" text-anchor="start">Today</text>`;
+  const cRec = s.p.r/x.pR-1;
+  const sameC = Math.abs((s.a.r/x.aR-1)-cRec)<1e-6;
+  if (sameC){ g+=`<circle cx="${X(cRec)}" cy="${Y(s.profit)}" r="6.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/><text x="${X(cRec)}" y="${Y(s.profit)-12}" text-anchor="middle" style="fill:var(--text);font-weight:700">Recommended ${pct(cRec)}</text>`; }
+  $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Profit by rate change">${g}</svg>`;
+}
+
+function setDefaults(){
+  for (const id of ids) $(id).value = DEFAULTS[id].toLocaleString("en-US");
+  $("loss").value = DEFAULTS.loss; $("cap").value = DEFAULTS.cap; render();
+}
+ids.forEach(id => $(id).addEventListener("input", render));
+["loss","cap"].forEach(id => $(id).addEventListener("input", render));
+$("resetBtn").onclick = setDefaults;
+$("howBtn").onclick = () => $("modal").classList.add("open");
+$("closeBtn").onclick = () => $("modal").classList.remove("open");
+$("modal").onclick = e => { if (e.target.id==="modal") $("modal").classList.remove("open"); };
+document.addEventListener("keydown", e => { if (e.key==="Escape") $("modal").classList.remove("open"); });
+$("themeBtn").onclick = () => {
+  const light = document.documentElement.getAttribute("data-theme")==="light";
+  document.documentElement.setAttribute("data-theme", light?"dark":"light");
+  $("themeBtn").textContent = light ? "☀" : "☾";
+};
+setDefaults();
+</script>
+</body>
+</html>
